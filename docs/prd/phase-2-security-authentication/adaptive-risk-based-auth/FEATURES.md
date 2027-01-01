@@ -45,7 +45,7 @@ This document defines **each implemented term**: type, ownership, algorithm, sto
 
 ## 1. Adaptive Auth
 
-**Definition:** Optional, tenant-scoped login risk evaluation that runs **after** password authentication succeeds and **before** the login is fully established (session / OAuth continue).
+**Definition:** Optional, tenant-scoped login risk evaluation that runs **after** credentials succeed (password or Google social) and **before** the login is fully established (session / OAuth continue).
 
 **Master gate:** `tenant_settings.adaptive_auth_enabled` (`false` by default). When disabled, `RiskEvaluationService` returns `ALLOW` with score `0` and `LoginRiskGate` is a no-op for risk (returns `proceed(false)`).
 

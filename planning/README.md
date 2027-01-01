@@ -15,6 +15,7 @@ Roadmaps, designs, and implementation plans. **Status source of truth:** [`ROADM
 | Doc | Topic |
 |-----|--------|
 | [ADAPTIVE_RISK_BASED_AUTH_DESIGN.md](designs/ADAPTIVE_RISK_BASED_AUTH_DESIGN.md) | Adaptive / Risk-Based Auth |
+| [SOCIAL_LOGIN_IDENTITY_BROKER_DESIGN.md](designs/SOCIAL_LOGIN_IDENTITY_BROKER_DESIGN.md) | Social Login identity broker (Phase A Google shipped) |
 | [byod_and_portal_tenant_context_design.md](designs/byod_and_portal_tenant_context_design.md) | BYOD + portal tenant context |
 | [byod_and_portal_tenant_context_implementation.md](designs/byod_and_portal_tenant_context_implementation.md) | BYOD implementation checklist |
 | [cross_tab_sso_tenant_config_design.md](designs/cross_tab_sso_tenant_config_design.md) | Cross-tab SSO / tenant config |

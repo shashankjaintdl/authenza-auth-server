@@ -49,8 +49,8 @@ Authenza is an enterprise-oriented, **self-hostable / SaaS-capable** IAM platfor
 | Login security (BF lockout, TOTP MFA, sessions, WebAuthn core, cross-tenant REQUIRE_PASSWORD) | **Shipped** (some portal polish / RBAC open) |
 | OIDC foundation (JWT claims, JDBC authz, portal PKCE) | **Shipped (3A)** — hardening **3B** open |
 | Adaptive Auth | **Phase A shipped** — B/C later |
-| Tenant Portal foundation | **Partial** — Social Login + full console still open |
-| India GTM blockers (Social Login, in-a-box DX, DPDP doc, INR pricing) | **Next / open** |
+| Tenant Portal foundation | **Partial** — Google Social Login shipped; GitHub + full console still open |
+| India GTM blockers (Social Login, in-a-box DX, DPDP doc, INR pricing) | **Partial** — Google shipped; GitHub / DX / DPDP / INR still open |
 | Enterprise federation, SCIM, billing, global multi-account | **Later** |
 
 ---
@@ -349,6 +349,8 @@ Multi-session switcher, `AUTO_LOGIN` + `G_SESSIONID`, global identity registry, 
 | Adaptive false-friction | Known trusted device does not add friction beyond MFA policy |
 | India GTM | Social Login live; DPDP doc published; free/INR packaging defined |
 | First 10 paying customers | Tracked commercially; product blockers = §6.3 + §6.5 |
+| India GTM | Google Social Login live; GitHub / DPDP doc / free/INR packaging still open |
+| First 10 paying customers | Tracked commercially; product blockers = §6.3 + §6.5 |
 
 ---
 
@@ -369,9 +371,7 @@ Multi-session switcher, `AUTO_LOGIN` + `G_SESSIONID`, global identity registry, 
 
 Aligned with roadmap GTM guidance:
 
-1. **Social Login (Google → GitHub)** — Phase 3.5  
-2. **RBAC enforcement (4A)** + session/API guards  
-3. **Authenza in a Box + QUICKSTART + DPDP doc** — Phase 2.5 / 6  
+1. **Social Login GitHub** (Google Phase A shipped) — Phase 3.5 follow-up  
 4. **Portal console polish** (roles, clients, audit, MFA reset UI)  
 5. **OIDC 3B** items as enterprise demand appears (revocation, introspection first if CAE needed)  
 6. **Adaptive B/C** when A is validated in production  

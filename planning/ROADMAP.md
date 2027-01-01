@@ -12,10 +12,9 @@ This consolidated roadmap outlines the step-by-step feature development to evolv
 > market (~25,000+ startups) needs developer experience, social login, and compliance-readiness
 > — not SAML or enterprise federation. Resolve these before progressing to Phase 5+.
 
-- **"Login with Google / GitHub" (Social Login — Developer Table Stakes):**
-  - Implement `oauth2Login()` with Google and GitHub as the first two external Identity Providers.
-  - Every Indian SaaS user expects social login. Without it, sign-up friction kills developer adoption.
-  - *Maps to Phase 5 Federated Identity — pull forward to immediate priority.*
+- ✅ **"Login with Google"** — **Phase A shipped** (identity broker). Remaining: GitHub.
+  - As-built + diagrams: [`docs/prd/phase-3-5-social-login-admin/social-login/FEATURES.md`](../docs/prd/phase-3-5-social-login-admin/social-login/FEATURES.md), [`PHASE-A-DIAGRAMS.md`](../docs/prd/phase-3-5-social-login-admin/social-login/PHASE-A-DIAGRAMS.md).
+  - Every Indian SaaS user expects social login. Google is live; GitHub is next for developer-facing tenants.
 
 - **Tenant Admin Dashboard UI (Non-Technical Buyer Requirement):**
   - Indian startup founders and non-technical operators need a GUI to manage users, roles, MFA settings, and
@@ -225,18 +224,20 @@ Expand upon the Spring Authorization Server framework standardizing the token is
 
 ---
 
-## Phase 3.5: 🇮🇳 India GTM — Social Login & Admin Dashboard 🚀 *Unblocked — start now*
+## Phase 3.5: 🇮🇳 India GTM — Social Login & Admin Dashboard 🚀 *Google shipped — GitHub next*
 **Prerequisites met:** `JdbcOAuth2AuthorizationService` + JWT `tenant_id` claims are live.  
 These are the **highest-ROI features for Indian customer acquisition**.
 
-- 🚀 **Social Login — Google & GitHub (`oauth2Login()`):** *(1–2 weeks) — NEXT*
-  - Implement OAuth2 social login as an **Identity Broker**: Authenza is the OIDC server for tenant apps; Google/GitHub are upstream IdPs.
-  - **Multi-tenant routing logic (critical):** On `tenant-a…` + “Login with Google”:
-    - Email in `global_accounts` → load `tenant_memberships`, issue tenant-scoped token
-    - Else → create `global_accounts`, assign to active tenant, proceed
-  - **Providers (order):** (1) Google (2) GitHub (3) Microsoft in Phase 5 enterprise
-  - **Still strengthen in parallel:** platform-wide PKCE for social OAuth apps; not a hard gate on starting Google IdP work.
-  - *Every Indian SaaS user expects "Login with Google".*
+- ✅ **Social Login — Google (`oauth2Login()` broker):** **Phase A shipped**
+  - Authenza remains the OIDC server for tenant apps; Google is the upstream IdP.
+  - **As-built:** [`docs/prd/phase-3-5-social-login-admin/social-login/FEATURES.md`](../docs/prd/phase-3-5-social-login-admin/social-login/FEATURES.md)
+  - **Diagrams (all Phase A scenarios):** [`docs/prd/phase-3-5-social-login-admin/social-login/PHASE-A-DIAGRAMS.md`](../docs/prd/phase-3-5-social-login-admin/social-login/PHASE-A-DIAGRAMS.md)
+  - **Design (later GitHub / BYO):** [`planning/designs/SOCIAL_LOGIN_IDENTITY_BROKER_DESIGN.md`](designs/SOCIAL_LOGIN_IDENTITY_BROKER_DESIGN.md)
+  - Platform `GOOGLE_CLIENT_ID` / `SECRET`; tenant flags in `tenant_settings`; master `federated_identities`; JIT default **off** (invite-only).
+- 🚀 **Social Login — GitHub:** *(follow-up) — NEXT*
+  - Same linker + Adaptive/MFA pipeline. Extra: verified primary email from GitHub API.
+  - **Providers remaining:** (2) GitHub (3) Microsoft in Phase 5 enterprise
+  - *Every Indian SaaS user expects "Login with Google" — that path is live; GitHub is next for developer-facing tenants.*
 
 - 🔄 **Tenant Admin Dashboard UI — Full Console:** *(ongoing — foundation shipped)*
   - ✅ Already shipped: Users list/invite flows, MFA/WebAuthn security screens, sessions, onboarding, **create tenant (Hosted/BYOD)**, **tenant settings**, **manage tenants** (activate/deactivate), tenant switcher.
@@ -266,7 +267,15 @@ Enable complex B2B scenarios and tenant-specific configuration. Split into **now
   - **Not** multi-connection CRUD (Phase 5). BYOD already answers “where does the DB live?”; this page only **displays** it.
 
 ### Phase 4B — Branding, hierarchy & advanced config ⏳ *Later*
-- ⏳ **Tenant Environment Tagging (Dev/Prod)** + production safety rails + `[DEV]` email prefixes
+- ⏳ **Tenant Environment Tagging (Dev / QA / Staging / Prod)** *Later — not a GTM blocker:*
+  - **Problem today:** No `environment` on the tenant model. Customers who need sandbox vs prod create **separate tenants** (fine for isolation) but lack a first-class stage signal and prod safety rails.
+  - **Model:** Add enum on master `tenants` (e.g. `DEVELOPMENT` | `QA` | `STAGING` | `PRODUCTION`). Default for new sandboxes can be `DEVELOPMENT`; paid/default workspaces `PRODUCTION`.
+  - **Ship in slices (do not block on full promotion):**
+    1. **Tag only** — field + portal badge / filter; one tenant still = one DB.
+    2. **Safety rails** — `[DEV]` / non-prod email prefixes; confirm dialogs for destructive ops on `PRODUCTION`; optional stricter defaults on prod.
+    3. **Out of scope until demanded** — clone-tenant / promote-config between stages (separate product).
+  - **Trigger to pull forward:** paying/pilot asks for sandbox vs prod labeling, or support confusion between envs.
+  - *Related:* Phase 7 production readiness checklist can gate “toggle to PRODUCTION” later.
 - ⏳ **Master Service Network Isolation** (VPC) before M2M hardening
 - ⏳ **Enterprise Hierarchy (Organizations / Sub-departments)** — after PreAuthorize is solid
 - ⏳ **Dynamic Client Management System** — APIs for tenant self-serve OAuth2 clients + secret rotation

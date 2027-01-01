@@ -279,7 +279,7 @@ sequenceDiagram
 - GeoIP: `NEW_COUNTRY`, `IMPOSSIBLE_TRAVEL`
 - `login_risk_event` audit table / admin viewer
 - Email-OTP step-up for unenrolled users
-- Social / passkey evaluation hooks
+- Passkey evaluation hook (`AuthMethod.PASSKEY` — Google social **is** wired; see [Social PHASE-A-DIAGRAMS S17](../../phase-3-5-social-login-admin/social-login/PHASE-A-DIAGRAMS.md#s17-adaptive-step_up--mfa-enrolled))
 - Fail-closed as default (tenant can set later; Phase A gate still fail-open on unexpected errors)
 - Continuous mid-session re-score (CAE)
 
