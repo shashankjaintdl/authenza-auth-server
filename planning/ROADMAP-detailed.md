@@ -10,10 +10,8 @@ This consolidated roadmap outlines the step-by-step feature development to evolv
 > market (~25,000+ startups) needs developer experience, social login, and compliance-readiness
 > — not SAML or enterprise federation. Resolve these before progressing to Phase 5+.
 
-- **"Login with Google / GitHub" (Social Login — Developer Table Stakes):**
-  - Implement `oauth2Login()` with Google and GitHub as the first two external Identity Providers.
-  - Every Indian SaaS user expects social login. Without it, sign-up friction kills developer adoption.
-  - *Maps to Phase 5 Federated Identity — pull forward to immediate priority.*
+- ✅ **"Login with Google"** — Phase A shipped (identity broker). GitHub next.
+  - As-built + diagrams: `docs/prd/phase-3-5-social-login-admin/social-login/FEATURES.md` and `PHASE-A-DIAGRAMS.md`.
 
 - **Tenant Admin Dashboard UI (Non-Technical Buyer Requirement):**
   - Indian startup founders and non-technical operators need a GUI to manage users, roles, MFA settings, and
@@ -231,18 +229,14 @@ Expand upon the Spring Authorization Server framework standardizing the token is
 Start immediately after Phase 3 completes. Depends on `JdbcOAuth2AuthorizationService` (Phase 3)
 being stable. These two items are the **highest-ROI features for Indian customer acquisition**.
 
-- **Social Login — Google & GitHub (`oauth2Login()`):** *(1–2 weeks)*
-  - Implement OAuth2 social login as an **Identity Broker**: Authenza acts as the OIDC server for
-    your tenants' apps, while Google/GitHub act as upstream external Identity Providers (IdPs).
-  - **Multi-tenant routing logic (critical):** When a user hits `tenant-a.authenza.com` and clicks
-    "Login with Google", the post-login flow must resolve which tenant they belong to:
-    - Check if the Google email exists in `global_accounts`
-      - **YES** → load `tenant_memberships`, issue tenant-scoped token, log them in
-      - **NO** → create new `global_accounts` entry, assign to active tenant, proceed
-  - **Providers to implement (in order):**
-    1. **Google** — highest adoption in Indian SaaS market (Google Workspace dominates)
-    2. **GitHub** — essential for developer-facing products and open source ecosystems
-    3. **Microsoft** — needed for enterprise tenants on Office 365 / Azure AD (add in Phase 5)
+- **Social Login — Google & GitHub (`oauth2Login()`):** Google **Phase A shipped**; GitHub next.
+  - Authenza is the OIDC server for tenant apps; Google is the upstream IdP (GitHub same pipeline later).
+  - **As-built / diagrams:** `docs/prd/phase-3-5-social-login-admin/social-login/FEATURES.md` and `PHASE-A-DIAGRAMS.md`.
+  - **Multi-tenant routing (as shipped):** `federated_identities` by Google `sub` first; else email match on `global_accounts` (silent-link); else tenant `application_user` (promote); else JIT if `social_jit_provisioning=true` (default **false** = invite-only).
+  - **Providers remaining:**
+    1. **Google** — shipped (platform `GOOGLE_CLIENT_*`, tenant flags)
+    2. **GitHub** — next (developer-facing)
+    3. **Microsoft** — Phase 5 enterprise
   - **Prerequisites from Phase 3:**
     - `JdbcOAuth2AuthorizationService` must be live (tokens must survive server restarts)
     - JWT customizer must inject `tenantId` into tokens issued after social login

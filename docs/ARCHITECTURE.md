@@ -19,7 +19,7 @@ Authenza is a **multi-tenant Identity and Access Management (IAM)** platform bui
 
 1. **Physical DB-per-tenant isolation** — each tenant gets its own database; auth and IAM traffic is routed by `tenantId`.
 2. **Authenza as the OIDC provider** — tenant applications (including the Angular Tenant Portal) authenticate via standard OAuth2 Authorization Code + PKCE.
-3. **Security controls at login** — password policy, brute-force lockout, MFA (TOTP), WebAuthn/passkeys, session tracking, and Adaptive / Risk-Based Auth (Phase A).
+3. **Security controls at login** — password policy, brute-force lockout, MFA (TOTP), WebAuthn/passkeys, session tracking, Adaptive / Risk-Based Auth (Phase A), and Social Login Google (identity broker).
 4. **Control plane vs data plane** — master service provisions tenants; auth-server + IAM serve day-to-day login and user management inside each tenant DB.
 
 ---
@@ -93,11 +93,11 @@ Exact ports are configured in each service’s `application.yaml` / environment.
 
 | Module | Responsibility |
 |--------|----------------|
-| **`auth-common`** | Shared contracts: Redis channel names, notification types, adaptive setting keys, DTOs/events (`SecurityAlertEvent`, etc.). |
-| **`auth-tenant-schema`** | Liquibase changelogs for **tenant** DBs (and master where applicable). Keeps every new tenant structurally aligned (users, sessions, WebAuthn, adaptive settings, …). |
+| **`auth-common`** | Shared contracts: Redis channel names, notification types, adaptive/social setting keys, DTOs/events (`SecurityAlertEvent`, etc.). |
+| **`auth-tenant-schema`** | Liquibase changelogs for **tenant** DBs (and master where applicable). Keeps every new tenant structurally aligned (users, sessions, WebAuthn, adaptive/social settings, `federated_identities` on master, …). |
 | **`auth-tenant-adapter`** | Multi-tenant plumbing: `TenantContextHolder`, routing `DataSource`, `TenantSettingsCache` (Caffeine + Redis invalidation), security filters that establish tenant context from the URI / headers. |
-| **`auth-server-core`** | Spring Authorization Server + custom login journey: password, MFA pending state, force-password-change, Adaptive risk gate, session recording on login, Thymeleaf login/MFA pages, OIDC token issuance. |
-| **`auth-iam-service`** | Tenant-scoped REST APIs: user CRUD/invite, MFA enroll/disable/reset, settings, sessions, passkeys, trusted devices, adaptive-auth settings. |
+| **`auth-server-core`** | Spring Authorization Server + custom login journey: password, MFA pending state, force-password-change, Adaptive risk gate, **Google social broker**, session recording on login, Thymeleaf login/MFA pages, OIDC token issuance. |
+| **`auth-iam-service`** | Tenant-scoped REST APIs: user CRUD/invite, MFA enroll/disable/reset, settings, sessions, passkeys, trusted devices, adaptive-auth settings, **social-login flags**. |
 | **`auth-master-service`** | Control plane: register tenants (hosted or BYOD), run Liquibase against the new DB, seed owner as `TENANT_ADMIN`, publish `TenantProvisionedEvent`, manage global accounts / memberships. |
 | **`auth-notification-service`** | Consumes Redis notification channels and sends branded emails (verification, password reset, invite, security alert). |
 | **`auth-e2e-tests`** | End-to-end test harness (where maintained). |
@@ -136,18 +136,18 @@ Exact ports are configured in each service’s `application.yaml` / environment.
 
 ### 5.1 Login gate order (auth-server-core)
 
-After valid credentials, the success path applies gates in this order:
+After valid credentials (password, passkey, or **Google social**), the success path applies gates in this order (`LoginCompletionService`):
 
 ```text
-Password / Passkey OK
-    → Force password change?  → pending Redis state → change UI
-    → Adaptive risk (if enabled)
+Password / Passkey / Google (SOCIAL) OK
+    → Force password change?  → pending Redis state → change UI  (skipped for SOCIAL)
+    → Adaptive risk (if enabled) — AuthMethod.PASSWORD or SOCIAL
          → BLOCK  → generic login error
          → STEP_UP → MFA verify (only if already enrolled) or notify-only allow
          → ALLOW
     → Policy / per-user MFA required?
          → MFA setup or verify (AuthPendingStateStore)
-    → Reset brute-force counters
+    → Reset brute-force counters  (skipped for SOCIAL)
     → Remember trusted device + optional security email (Adaptive only)
     → Record user_session
     → Resume OAuth SavedRequest / tx token / tenant home
@@ -175,6 +175,19 @@ Still open (Phase 3B): platform-wide PKCE enforcement for all clients, RFC 7009 
 - Crossing into another tenant URL with an existing session triggers policy:
   - **`REQUIRE_PASSWORD` (default):** clear security context / session → re-login on that tenant.
   - **`AUTO_LOGIN` (G_SESSIONID):** deferred (Phase 9).
+
+### 5.5 Social Login — Google broker (Phase A completed)
+
+Authenza stays the OP. Google is an upstream IdP. Tenant apps receive Authenza codes/JWTs, never Google tokens.
+
+- Start: `/{tenantId}/oauth2/authorization/google` · Callback: `/{tenantId}/login/oauth2/code/google`
+- HMAC `state` + Redis nonce + Redis `OAuth2AuthorizationRequest` (session often lost after Google)
+- Linker: master `federated_identities` (`sub`) → `global_accounts` (email) → tenant `application_user` → JIT or invite-only
+- Platform env `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`; tenant `tenant_settings` are **flags only**
+- As-built: [`docs/prd/phase-3-5-social-login-admin/social-login/FEATURES.md`](prd/phase-3-5-social-login-admin/social-login/FEATURES.md)
+- Sequences: [`PHASE-A-DIAGRAMS.md`](prd/phase-3-5-social-login-admin/social-login/PHASE-A-DIAGRAMS.md)
+
+GitHub, Microsoft, and per-tenant BYO Google Cloud project are **not** in Phase A.
 
 ---
 
@@ -204,10 +217,15 @@ Status aligns with [`planning/ROADMAP.md`](../planning/ROADMAP.md).
 | **Force password change** | Admin temporary password → gate before full session; also enforced in JWT for already-issued tokens. |
 | **Tenant rate limiting** | Per-tenant throttles to reduce noisy-neighbor abuse. |
 | **Adaptive Auth Phase A** | See §7. |
+| **Social Login Google (Phase A)** | See §5.5. Identity broker; Adaptive `SOCIAL`; JIT default off. |
 
 ### Phase 3A — OIDC foundation ✅
 
 JWT claims, JDBC authorizations, portal PKCE client, Redis-backed operational caches — enough to run the portal and tenant apps as OIDC clients.
+
+### Phase 3.5 — Social Login Google ✅ (Phase A)
+
+Identity broker: Google authenticates the human; Authenza issues the tenant session/token. See §5.5.
 
 ### Portal / GTM surface (partially completed)
 
@@ -219,9 +237,10 @@ Shipped in the Angular Tenant Portal (sibling app):
 - Users / invites (foundation)
 - Security: MFA policy, session policy, attack protection, WebAuthn screens
 - Adaptive auth settings + trusted devices list/revoke
+- Social Connections (Google flags; platform env keys — no tenant client secrets)
 - Profile sessions UI
 
-Still open for “full console”: roles UI, audit viewer, OAuth client CRUD UI, full `@PreAuthorize` RBAC, Social Login (Google/GitHub).
+Still open for “full console”: roles UI, audit viewer, OAuth client CRUD UI, full `@PreAuthorize` RBAC, GitHub social login.
 
 ---
 
@@ -325,7 +344,7 @@ These are deferred; the current architecture leaves extension points:
 
 | Area | Impact |
 |------|--------|
-| Social Login (Google/GitHub) | New IdP broker path after assertion → same tenant session model |
+| Social Login GitHub / Microsoft / BYO Google project | Same linker + Adaptive/MFA pipeline; new plugin + (later) `social_connections` |
 | Adaptive Phase B/C | GeoIP, `login_risk_event` audit table, optional IP reputation |
 | Full RBAC / PreAuthorize | Admin API authorization hardening |
 | Token revocation / introspection | Resource-server real-time checks; CAE prerequisite |
@@ -340,6 +359,9 @@ These are deferred; the current architecture leaves extension points:
 |-----|----------|
 | [`planning/ROADMAP.md`](../planning/ROADMAP.md) | Status, ordering, what to build next |
 | [`planning/designs/ADAPTIVE_RISK_BASED_AUTH_DESIGN.md`](../planning/designs/ADAPTIVE_RISK_BASED_AUTH_DESIGN.md) | Adaptive detail + Phase D+ vision |
+| [`planning/designs/SOCIAL_LOGIN_IDENTITY_BROKER_DESIGN.md`](../planning/designs/SOCIAL_LOGIN_IDENTITY_BROKER_DESIGN.md) | Social broker design (GitHub / BYO later) |
+| [Social FEATURES.md](prd/phase-3-5-social-login-admin/social-login/FEATURES.md) | Google Phase A as-built |
+| [Social PHASE-A-DIAGRAMS.md](prd/phase-3-5-social-login-admin/social-login/PHASE-A-DIAGRAMS.md) | Google Phase A flow + sequence diagrams |
 | [`CROSS_TENANT_SESSION_BLEED.md`](../guides/CROSS_TENANT_SESSION_BLEED.md) | Cross-tenant session threat & fix |
 | [`WEBAUTHN_IMPLEMENTATION.md`](../guides/WEBAUTHN_IMPLEMENTATION.md) | Passkey implementation notes |
 | [`FRONTEND_ARCHITECTURE.md`](../architecture/FRONTEND_ARCHITECTURE.md) | Portal structure |
@@ -357,4 +379,4 @@ Authenza is a **modular Spring Boot IAM** with:
 - **Notifications** over Redis  
 - **Strict DB-per-tenant routing**  
 
-Phases **1**, **2 (core)**, **3A**, Adaptive **Phase A**, and a substantial **portal** surface are implemented. Remaining work is primarily **GTM (Social Login)**, **RBAC enforcement**, **OIDC hardening (3B)**, and later Adaptive / enterprise observability features.
+Phases **1**, **2 (core)**, **3A**, Adaptive **Phase A**, Social Login **Google (Phase A)**, and a substantial **portal** surface are implemented. Remaining work is primarily **GitHub social**, **RBAC enforcement**, **OIDC hardening (3B)**, India DX/DPDP/INR, and later Adaptive / enterprise observability features.

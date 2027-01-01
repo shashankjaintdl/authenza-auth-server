@@ -153,6 +153,7 @@ public class TenantSettingsService {
         String tenantId = TenantContextHolder.getTenantId();
         settingsCache.broadcastInvalidation(tenantId);
         
-        log.info("[SETTINGS] '{}' = '{}' for tenant '{}'", key, value, tenantId);
+        boolean secret = key != null && key.toLowerCase().contains("secret");
+        log.info("[SETTINGS] '{}' = '{}' for tenant '{}'", key, secret ? "********" : value, tenantId);
     }
 }

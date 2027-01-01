@@ -1,8 +1,12 @@
 package com.authenza.core.web;
 
+import com.authenza.common.constant.TenantSetting;
 import com.authenza.core.config.SuperAdminClientProperties;
 import com.authenza.core.security.OAuthTransactionTokenService;
 import com.authenza.core.security.OAuthTransactionContext;
+import com.authenza.core.social.SocialAuthPolicy;
+import com.authenza.core.social.SocialAuthProperties;
+import com.authenza.core.social.SocialProviderRegistry;
 import jakarta.servlet.http.*;
 import org.springframework.security.web.savedrequest.HttpSessionRequestCache;
 import org.springframework.security.web.savedrequest.SavedRequest;
@@ -27,15 +31,24 @@ public class LoginController {
     private final RegisteredClientRepository registeredClientRepository;
     private final com.authenza.adapter.cache.TenantSettingsCache settingsCache;
     private final OAuthTransactionTokenService oauthTransactionTokenService;
+    private final SocialProviderRegistry socialProviderRegistry;
+    private final SocialAuthPolicy socialAuthPolicy;
+    private final SocialAuthProperties socialAuthProperties;
 
     public LoginController(SuperAdminClientProperties superAdminClientProperties,
             RegisteredClientRepository registeredClientRepository,
             com.authenza.adapter.cache.TenantSettingsCache settingsCache,
-            OAuthTransactionTokenService oauthTransactionTokenService) {
+            OAuthTransactionTokenService oauthTransactionTokenService,
+            SocialProviderRegistry socialProviderRegistry,
+            SocialAuthPolicy socialAuthPolicy,
+            SocialAuthProperties socialAuthProperties) {
         this.superAdminClientProperties    = superAdminClientProperties;
         this.registeredClientRepository   = registeredClientRepository;
         this.settingsCache                 = settingsCache;
         this.oauthTransactionTokenService  = oauthTransactionTokenService;
+        this.socialProviderRegistry        = socialProviderRegistry;
+        this.socialAuthPolicy              = socialAuthPolicy;
+        this.socialAuthProperties          = socialAuthProperties;
     }
 
     /**
@@ -115,10 +128,12 @@ public class LoginController {
         model.addAttribute("sessionExpired", isSessionExpired);
         model.addAttribute("tx",            hasTx ? tx : null);   // passed to hidden form field in login.html
 
-        String webAuthnEnabled = settingsCache.getSetting(tenantId, "webauthn_fingerprint_enabled");
-        String globalWebAuthnEnabled = settingsCache.getSetting(tenantId, "global_webauthn_enabled");
+        String webAuthnEnabled = settingsCache.getSetting(tenantId, TenantSetting.WEB_AUTH_FINGERPRINT_ENABLEMENT);
+        String globalWebAuthnEnabled = settingsCache.getSetting(tenantId, TenantSetting.GLOBAL_AUTH_ENABLEMENT);
         boolean isPasskeyEnabled = "true".equalsIgnoreCase(webAuthnEnabled) || "true".equalsIgnoreCase(globalWebAuthnEnabled);
         model.addAttribute("webauthnEnabled", isPasskeyEnabled);
+        model.addAttribute("socialButtons",
+                socialProviderRegistry.enabledButtons(tenantId, socialAuthPolicy, socialAuthProperties));
 
         return "login";
     }

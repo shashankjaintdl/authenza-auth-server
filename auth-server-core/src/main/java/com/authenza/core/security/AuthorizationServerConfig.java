@@ -40,6 +40,8 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.DelegatingAuthenticationConverter;
 import org.springframework.security.web.session.DisableEncodeUrlFilter;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.AndRequestMatcher;
+import org.springframework.security.web.util.matcher.NegatedRequestMatcher;
 import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -102,15 +104,19 @@ public class AuthorizationServerConfig {
                 OAuth2AuthorizationServerConfigurer authorizationServerConfigurer = OAuth2AuthorizationServerConfigurer
                                 .authorizationServer();
 
-                RequestMatcher tenantEndpointsMatcher = new OrRequestMatcher(
-                                PathPatternRequestMatcher.withDefaults().matcher("/{tenantId}/userinfo"),
-                                PathPatternRequestMatcher.withDefaults().matcher("/{tenantId}/oauth2/**"),
-                                PathPatternRequestMatcher.withDefaults().matcher("/{tenantId}/connect/**"),
-                                PathPatternRequestMatcher.withDefaults()
-                                                .matcher("/{tenantId}/.well-known/openid-configuration"));
+                RequestMatcher socialAuthorizationStart = PathPatternRequestMatcher.withDefaults()
+                                .matcher("/{tenantId}/oauth2/authorization/**");
+                RequestMatcher tenantEndpointsMatcher = new AndRequestMatcher(
+                                new OrRequestMatcher(
+                                                PathPatternRequestMatcher.withDefaults().matcher("/{tenantId}/userinfo"),
+                                                PathPatternRequestMatcher.withDefaults().matcher("/{tenantId}/oauth2/**"),
+                                                PathPatternRequestMatcher.withDefaults().matcher("/{tenantId}/connect/**"),
+                                                PathPatternRequestMatcher.withDefaults()
+                                                                .matcher("/{tenantId}/.well-known/openid-configuration")),
+                                new NegatedRequestMatcher(socialAuthorizationStart));
 
-        // @formatter:off
-        http
+                // @formatter:off
+                http
                 .with(authorizationServerConfigurer, (authorizationServer) ->
                         authorizationServer
                                 .clientAuthentication(clientAuth -> {

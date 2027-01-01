@@ -16,7 +16,7 @@ import org.springframework.stereotype.Service;
 import java.io.IOException;
 
 /**
- * Post-credential adaptive gate used by password (and later passkey) success paths.
+ * Post-credential adaptive gate used by password and social success paths.
  * Keeps {@code SecurityConfig} thin and reusable across login completion points.
  */
 @Service
@@ -57,6 +57,14 @@ public class LoginRiskGate {
     public GateOutcome evaluateAfterCredentials(String tenantId, String username, Long userId,
                                                 HttpServletRequest request,
                                                 HttpServletResponse response) throws IOException {
+        return evaluateAfterCredentials(tenantId, username, userId, request, response,
+                RiskContext.AuthMethod.PASSWORD);
+    }
+
+    public GateOutcome evaluateAfterCredentials(String tenantId, String username, Long userId,
+                                                HttpServletRequest request,
+                                                HttpServletResponse response,
+                                                RiskContext.AuthMethod authMethod) throws IOException {
         // Fail-open at the gate: adaptive must never break password / MFA / OAuth login.
         try {
             if (tenantId == null || tenantId.isBlank() || userId == null) {
@@ -68,7 +76,10 @@ public class LoginRiskGate {
                 return GateOutcome.proceed(false);
             }
 
-            RiskContext context = riskContextFactory.fromPasswordLogin(tenantId, username, userId, request);
+            RiskContext.AuthMethod method = authMethod != null ? authMethod : RiskContext.AuthMethod.PASSWORD;
+            RiskContext context = method == RiskContext.AuthMethod.PASSWORD
+                    ? riskContextFactory.fromPasswordLogin(tenantId, username, userId, request)
+                    : riskContextFactory.fromRequest(tenantId, username, userId, request, method);
             RiskEvaluationResult result = riskEvaluationService.evaluate(context);
 
             return switch (result.decision()) {
