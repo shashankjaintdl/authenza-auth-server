@@ -15,6 +15,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 /**
@@ -161,6 +162,24 @@ class LoginRiskGateRegressionTest {
         assertTrue(outcome.notifyNewDevice());
         verify(response, never()).sendRedirect(anyString());
         verify(authPendingStateStore, never()).savePendingState(anyString(), any());
+    }
+
+    @Test
+    void socialLogin_usesFromRequestWithSocialAuthMethod() throws Exception {
+        when(adaptiveAuthPolicy.load("demo")).thenReturn(enabledPolicy());
+        when(riskContextFactory.fromRequest(anyString(), anyString(), any(), any(), eq(RiskContext.AuthMethod.SOCIAL)))
+                .thenReturn(sampleContext());
+        when(riskEvaluationService.evaluate(any())).thenReturn(
+                new RiskEvaluationResult(
+                        com.authenza.common.enums.RiskDecision.ALLOW, 0, java.util.List.of(), false));
+
+        LoginRiskGate.GateOutcome outcome =
+                gate.evaluateAfterCredentials("demo", "user@x.com", 1L, request, response,
+                        RiskContext.AuthMethod.SOCIAL);
+
+        assertFalse(outcome.halted());
+        verify(riskContextFactory).fromRequest("demo", "user@x.com", 1L, request, RiskContext.AuthMethod.SOCIAL);
+        verify(riskContextFactory, never()).fromPasswordLogin(anyString(), anyString(), any(), any());
     }
 
     @Test

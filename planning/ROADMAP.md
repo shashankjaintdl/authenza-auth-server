@@ -12,10 +12,9 @@ This consolidated roadmap outlines the step-by-step feature development to evolv
 > market (~25,000+ startups) needs developer experience, social login, and compliance-readiness
 > — not SAML or enterprise federation. Resolve these before progressing to Phase 5+.
 
-- **"Login with Google / GitHub" (Social Login — Developer Table Stakes):**
-  - Implement `oauth2Login()` with Google and GitHub as the first two external Identity Providers.
-  - Every Indian SaaS user expects social login. Without it, sign-up friction kills developer adoption.
-  - *Maps to Phase 5 Federated Identity — pull forward to immediate priority.*
+- ✅ **"Login with Google"** — **Phase A shipped** (identity broker). Remaining: GitHub.
+  - As-built + diagrams: [`docs/prd/phase-3-5-social-login-admin/social-login/FEATURES.md`](../docs/prd/phase-3-5-social-login-admin/social-login/FEATURES.md), [`PHASE-A-DIAGRAMS.md`](../docs/prd/phase-3-5-social-login-admin/social-login/PHASE-A-DIAGRAMS.md).
+  - Every Indian SaaS user expects social login. Google is live; GitHub is next for developer-facing tenants.
 
 - **Tenant Admin Dashboard UI (Non-Technical Buyer Requirement):**
   - Indian startup founders and non-technical operators need a GUI to manage users, roles, MFA settings, and
@@ -225,19 +224,20 @@ Expand upon the Spring Authorization Server framework standardizing the token is
 
 ---
 
-## Phase 3.5: 🇮🇳 India GTM — Social Login & Admin Dashboard 🚀 *Unblocked — start now*
+## Phase 3.5: 🇮🇳 India GTM — Social Login & Admin Dashboard 🚀 *Google shipped — GitHub next*
 **Prerequisites met:** `JdbcOAuth2AuthorizationService` + JWT `tenant_id` claims are live.  
 These are the **highest-ROI features for Indian customer acquisition**.
 
-- 🚀 **Social Login — Google & GitHub (`oauth2Login()`):** *(1–2 weeks) — NEXT*
-  - Implement OAuth2 social login as an **Identity Broker**: Authenza is the OIDC server for tenant apps; Google/GitHub are upstream IdPs.
-  - **Design:** [`planning/designs/SOCIAL_LOGIN_IDENTITY_BROKER_DESIGN.md`](designs/SOCIAL_LOGIN_IDENTITY_BROKER_DESIGN.md) — Google MVP, linking algorithm, Adaptive/MFA insertion, sequence diagrams.
-  - **Multi-tenant routing logic (critical):** On `tenant-a…` + “Login with Google”:
-    - Email in `global_accounts` → load `tenant_memberships`, issue tenant-scoped token
-    - Else → create `global_accounts`, assign to active tenant, proceed
-  - **Providers (order):** (1) Google (2) GitHub (3) Microsoft in Phase 5 enterprise
-  - **Still strengthen in parallel:** platform-wide PKCE for social OAuth apps; not a hard gate on starting Google IdP work.
-  - *Every Indian SaaS user expects "Login with Google".*
+- ✅ **Social Login — Google (`oauth2Login()` broker):** **Phase A shipped**
+  - Authenza remains the OIDC server for tenant apps; Google is the upstream IdP.
+  - **As-built:** [`docs/prd/phase-3-5-social-login-admin/social-login/FEATURES.md`](../docs/prd/phase-3-5-social-login-admin/social-login/FEATURES.md)
+  - **Diagrams (all Phase A scenarios):** [`docs/prd/phase-3-5-social-login-admin/social-login/PHASE-A-DIAGRAMS.md`](../docs/prd/phase-3-5-social-login-admin/social-login/PHASE-A-DIAGRAMS.md)
+  - **Design (later GitHub / BYO):** [`planning/designs/SOCIAL_LOGIN_IDENTITY_BROKER_DESIGN.md`](designs/SOCIAL_LOGIN_IDENTITY_BROKER_DESIGN.md)
+  - Platform `GOOGLE_CLIENT_ID` / `SECRET`; tenant flags in `tenant_settings`; master `federated_identities`; JIT default **off** (invite-only).
+- 🚀 **Social Login — GitHub:** *(follow-up) — NEXT*
+  - Same linker + Adaptive/MFA pipeline. Extra: verified primary email from GitHub API.
+  - **Providers remaining:** (2) GitHub (3) Microsoft in Phase 5 enterprise
+  - *Every Indian SaaS user expects "Login with Google" — that path is live; GitHub is next for developer-facing tenants.*
 
 - 🔄 **Tenant Admin Dashboard UI — Full Console:** *(ongoing — foundation shipped)*
   - ✅ Already shipped: Users list/invite flows, MFA/WebAuthn security screens, sessions, onboarding, **create tenant (Hosted/BYOD)**, **tenant settings**, **manage tenants** (activate/deactivate), tenant switcher.

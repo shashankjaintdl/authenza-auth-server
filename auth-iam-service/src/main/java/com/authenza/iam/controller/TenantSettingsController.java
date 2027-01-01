@@ -1,6 +1,7 @@
 package com.authenza.iam.controller;
 
 import com.authenza.common.constant.AdaptiveAuthSettings;
+import com.authenza.common.constant.SocialAuthSettings;
 import com.authenza.common.dto.ApiResponse;
 import com.authenza.common.enums.RiskFailMode;
 import com.authenza.iam.service.TenantSettingsService;
@@ -205,6 +206,90 @@ public class TenantSettingsController {
         }
         ResponseEntity<ApiResponse<Map<String, String>>> updated = getAdaptiveAuth();
         return ResponseEntity.status(updated.getStatusCode()).body(updated.getBody());
+    }
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // GET / PUT /api/v1/settings/social-login
+    // ─────────────────────────────────────────────────────────────────────────
+
+    private static final Set<String> SOCIAL_BOOLEAN_KEYS = Set.of(
+            SocialAuthSettings.ENABLED,
+            SocialAuthSettings.GOOGLE_ENABLED,
+            SocialAuthSettings.GITHUB_ENABLED,
+            SocialAuthSettings.JIT_PROVISIONING
+    );
+
+    private static final Set<String> SOCIAL_TEXT_KEYS = Set.of(
+            SocialAuthSettings.ALLOWED_EMAIL_DOMAINS,
+            SocialAuthSettings.GOOGLE_HOSTED_DOMAIN
+    );
+
+    private static final Set<String> SOCIAL_KEYS = Set.of(
+            SocialAuthSettings.ENABLED,
+            SocialAuthSettings.GOOGLE_ENABLED,
+            SocialAuthSettings.GITHUB_ENABLED,
+            SocialAuthSettings.JIT_PROVISIONING,
+            SocialAuthSettings.ALLOWED_EMAIL_DOMAINS,
+            SocialAuthSettings.GOOGLE_HOSTED_DOMAIN
+    );
+
+    @GetMapping("/social-login")
+    public ResponseEntity<ApiResponse<Map<String, String>>> getSocialLogin() {
+        Map<String, String> all = settingsService.getAllSettings();
+        Map<String, String> social = new LinkedHashMap<>();
+        for (String key : SOCIAL_KEYS) {
+            social.put(key, all.getOrDefault(key, defaultSocialValue(key)));
+        }
+        return ResponseEntity.ok(ApiResponse.success(social, "Social login settings retrieved."));
+    }
+
+    @PutMapping("/social-login")
+    public ResponseEntity<ApiResponse<?>> setSocialLogin(@RequestBody Map<String, String> body) {
+        if (body == null || body.isEmpty()) {
+            return ResponseEntity.badRequest().body(
+                    ApiResponse.badRequest("Request body must contain social login settings."));
+        }
+        for (Map.Entry<String, String> entry : body.entrySet()) {
+            if (!SOCIAL_KEYS.contains(entry.getKey())) {
+                return ResponseEntity.badRequest().body(
+                        ApiResponse.badRequest("Unknown social setting: " + entry.getKey()));
+            }
+            String validated = validateSocialValue(entry.getKey(), entry.getValue());
+            if (validated == null) {
+                return ResponseEntity.badRequest().body(
+                        ApiResponse.badRequest("Invalid value for " + entry.getKey()));
+            }
+            settingsService.setSetting(entry.getKey(), validated);
+        }
+        ResponseEntity<ApiResponse<Map<String, String>>> updated = getSocialLogin();
+        return ResponseEntity.status(updated.getStatusCode()).body(updated.getBody());
+    }
+
+    private static String defaultSocialValue(String key) {
+        return switch (key) {
+            case SocialAuthSettings.GOOGLE_ENABLED -> "true";
+            case SocialAuthSettings.ALLOWED_EMAIL_DOMAINS, SocialAuthSettings.GOOGLE_HOSTED_DOMAIN -> "";
+            default -> "false";
+        };
+    }
+
+    private static String validateSocialValue(String key, String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String value = raw.trim();
+        return switch (key) {
+            case SocialAuthSettings.ENABLED,
+                 SocialAuthSettings.GOOGLE_ENABLED,
+                 SocialAuthSettings.GITHUB_ENABLED,
+                 SocialAuthSettings.JIT_PROVISIONING ->
+                    ("true".equalsIgnoreCase(value) || "false".equalsIgnoreCase(value))
+                            ? value.toLowerCase() : null;
+            case SocialAuthSettings.ALLOWED_EMAIL_DOMAINS,
+                 SocialAuthSettings.GOOGLE_HOSTED_DOMAIN ->
+                    value.length() <= 500 ? value : null;
+            default -> null;
+        };
     }
 
     private static String defaultAdaptiveValue(String key) {

@@ -514,4 +514,114 @@
         </insert>
     </changeSet>
 
+    <!-- Social Login flags — Google MVP (disabled by default) -->
+    <changeSet id="init-seed-social_login_enabled" author="authenza">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM tenant_settings WHERE setting_key = 'social_login_enabled'
+            </sqlCheck>
+        </preConditions>
+        <insert tableName="tenant_settings">
+            <column name="setting_key" value="social_login_enabled"/>
+            <column name="setting_value" value="false"/>
+        </insert>
+    </changeSet>
+    <changeSet id="init-seed-social_google_enabled" author="authenza">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM tenant_settings WHERE setting_key = 'social_google_enabled'
+            </sqlCheck>
+        </preConditions>
+        <insert tableName="tenant_settings">
+            <column name="setting_key" value="social_google_enabled"/>
+            <column name="setting_value" value="true"/>
+        </insert>
+    </changeSet>
+    <changeSet id="init-seed-social_jit_provisioning" author="authenza">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM tenant_settings WHERE setting_key = 'social_jit_provisioning'
+            </sqlCheck>
+        </preConditions>
+        <insert tableName="tenant_settings">
+            <column name="setting_key" value="social_jit_provisioning"/>
+            <column name="setting_value" value="false"/>
+        </insert>
+    </changeSet>
+    <changeSet id="init-seed-social_github_enabled" author="authenza">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM tenant_settings WHERE setting_key = 'social_github_enabled'
+            </sqlCheck>
+        </preConditions>
+        <insert tableName="tenant_settings">
+            <column name="setting_key" value="social_github_enabled"/>
+            <column name="setting_value" value="false"/>
+        </insert>
+    </changeSet>
+    <changeSet id="init-seed-social_allowed_email_domains" author="authenza">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM tenant_settings WHERE setting_key = 'social_allowed_email_domains'
+            </sqlCheck>
+        </preConditions>
+        <insert tableName="tenant_settings">
+            <column name="setting_key" value="social_allowed_email_domains"/>
+            <column name="setting_value" value=""/>
+        </insert>
+    </changeSet>
+    <changeSet id="init-seed-social_google_hosted_domain" author="authenza">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM tenant_settings WHERE setting_key = 'social_google_hosted_domain'
+            </sqlCheck>
+        </preConditions>
+        <insert tableName="tenant_settings">
+            <column name="setting_key" value="social_google_hosted_domain"/>
+            <column name="setting_value" value=""/>
+        </insert>
+    </changeSet>
+    <changeSet id="init-seed-social_google_client_id" author="authenza">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM tenant_settings WHERE setting_key = 'social_google_client_id'
+            </sqlCheck>
+        </preConditions>
+        <insert tableName="tenant_settings">
+            <column name="setting_key" value="social_google_client_id"/>
+            <column name="setting_value" value=""/>
+        </insert>
+    </changeSet>
+    <changeSet id="init-seed-social_google_client_secret" author="authenza">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="0">
+                SELECT COUNT(*) FROM tenant_settings WHERE setting_key = 'social_google_client_secret'
+            </sqlCheck>
+        </preConditions>
+        <insert tableName="tenant_settings">
+            <column name="setting_key" value="social_google_client_secret"/>
+            <column name="setting_value" value=""/>
+        </insert>
+    </changeSet>
+    <changeSet id="init-delete-social_google_client_id" author="authenza">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="1">
+                SELECT COUNT(*) FROM tenant_settings WHERE setting_key = 'social_google_client_id'
+            </sqlCheck>
+        </preConditions>
+        <delete tableName="tenant_settings">
+            <where>setting_key = 'social_google_client_id'</where>
+        </delete>
+    </changeSet>
+    <changeSet id="init-delete-social_google_client_secret" author="authenza">
+        <preConditions onFail="MARK_RAN">
+            <sqlCheck expectedResult="1">
+                SELECT COUNT(*) FROM tenant_settings WHERE setting_key = 'social_google_client_secret'
+            </sqlCheck>
+        </preConditions>
+        <delete tableName="tenant_settings">
+            <where>setting_key = 'social_google_client_secret'</where>
+        </delete>
+    </changeSet>
+
 </databaseChangeLog>

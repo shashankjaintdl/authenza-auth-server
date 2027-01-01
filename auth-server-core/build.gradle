@@ -12,6 +12,9 @@ dependencies {
     // Spring Authorization Server (includes spring-security and nimbus-jose-jwt transitively)
     implementation 'org.springframework.boot:spring-boot-starter-oauth2-authorization-server'
 
+    // Social login (Google OIDC identity broker)
+    implementation 'org.springframework.boot:spring-boot-starter-oauth2-client'
+
     // Web & Templating
     implementation 'org.springframework.boot:spring-boot-starter-web'
     implementation 'org.springframework.boot:spring-boot-starter-thymeleaf'

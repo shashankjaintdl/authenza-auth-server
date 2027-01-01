@@ -3,7 +3,7 @@
 | Field | Value |
 |-------|--------|
 | Phase | 3.5 |
-| Status | **Unblocked — Next** (highest ROI for India GTM) |
+| Status | **Partial** — Social Login Phase A (Google) shipped; GitHub + full console still open |
 | Parent | [`docs/PRD.md`](../../PRD.md) |
 | Children | [Social Login](social-login/PRD.md), [Admin Console](admin-console/PRD.md) |
 | Roadmap | [`planning/ROADMAP.md`](../../../planning/ROADMAP.md) → Phase 3.5 |
@@ -29,5 +29,5 @@ Indian SaaS users expect “Login with Google.” Non-technical buyers evaluate 
 
 ## 4. Success
 
-- Developer can sign in with Google on a tenant login page.
-- Buyer can manage users/security/tenants without calling raw APIs for core tasks.
+- Developer can sign in with Google on a tenant login page. **Met for Phase A** (flags + platform Google client + JIT or existing membership). See [FEATURES.md](social-login/FEATURES.md) and [PHASE-A-DIAGRAMS.md](social-login/PHASE-A-DIAGRAMS.md).
+- Buyer can manage users/security/tenants without calling raw APIs for core tasks. **Partial** (Social Connections flags shipped; full console still open).

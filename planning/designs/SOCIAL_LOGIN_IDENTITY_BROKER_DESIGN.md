@@ -2,12 +2,16 @@
 
 | Field | Value |
 |-------|--------|
-| Status | Design — not implemented |
+| Status | **Phase A shipped** (Google broker). GitHub / Microsoft / BYO remain later. |
 | Roadmap | [`planning/ROADMAP.md`](../ROADMAP.md) → Phase 3.5 → Social Login |
 | Product PRD | [`docs/prd/phase-3-5-social-login-admin/social-login/PRD.md`](../../docs/prd/phase-3-5-social-login-admin/social-login/PRD.md) |
+| As-built | [`docs/prd/phase-3-5-social-login-admin/social-login/FEATURES.md`](../../docs/prd/phase-3-5-social-login-admin/social-login/FEATURES.md) |
+| Diagrams | [`docs/prd/phase-3-5-social-login-admin/social-login/PHASE-A-DIAGRAMS.md`](../../docs/prd/phase-3-5-social-login-admin/social-login/PHASE-A-DIAGRAMS.md) |
 | Owner | Authenza Platform |
-| Scope | **Identity broker** for consumer + enterprise IdPs. Ship **Google then GitHub**. Catalog (Microsoft, Slack, Apple, LinkedIn, …) uses the same pipeline later. Authenza remains the **OIDC provider** for tenant apps. |
-| Out of scope (v1) | Implementing Microsoft / Slack / Apple in the first PRs; SAML catalog UI; per-tenant BYO Google Cloud project; social for M2M; replacing password login |
+| Scope | **Identity broker** for consumer + enterprise IdPs. **Phase A = Google.** GitHub next. Catalog (Microsoft, Slack, Apple, LinkedIn, …) uses the same pipeline later. Authenza remains the **OIDC provider** for tenant apps. |
+| Out of scope (v1) | Implementing Microsoft / Slack / Apple in the first PRs; SAML catalog UI; per-tenant BYO Google Cloud project; Connected Accounts / Token Vault (Phase E); domain-level connection promote (Phase F); social for M2M; replacing password login |
+
+> **Phase A as-built:** when this design and the code disagree, **code + FEATURES.md win**. This file remains the target architecture for GitHub, catalog, and BYO (Phase B/D). All Google MVP sequences live in [PHASE-A-DIAGRAMS.md](../../docs/prd/phase-3-5-social-login-admin/social-login/PHASE-A-DIAGRAMS.md).
 
 ---
 
@@ -46,7 +50,7 @@ Naïve `oauth2Login()` is not enough:
 | `JdbcTenantUserDetailsService` | Global membership then local `application_user` |
 | `global_accounts` / `tenant_memberships` | Canonical email + which tenants the human may enter |
 | `application_user` | Tenant RBAC, MFA enrollment, lockout, sessions |
-| `LoginRiskGate` + `RiskContext.AuthMethod.SOCIAL` | Already on the enum; **not wired** |
+| `LoginRiskGate` + `RiskContext.AuthMethod.SOCIAL` | **Wired** — `SocialAuthenticationSuccessHandler` → `LoginCompletionService.complete(..., SOCIAL)` |
 | `AuthPendingStateStore` / MFA filter | Same step-up / policy MFA after social |
 | `SessionRecordingService` | IP / UA after full login |
 | `tenant_settings` + `TenantSettingsCache` | Per-tenant enable flags |
@@ -58,6 +62,8 @@ Naïve `oauth2Login()` is not enough:
 ## 4. Architecture
 
 Authenza sits in the middle: **client → Authenza OP → Google/GitHub IdP**.
+
+**Phase A (Google) as-built sequences:** [PHASE-A-DIAGRAMS.md](../../docs/prd/phase-3-5-social-login-admin/social-login/PHASE-A-DIAGRAMS.md) — returning user, JIT, invite-only, silent-link, promote, collision, Adaptive/MFA, state failures, cancel, `redirect_uri_mismatch`.
 
 ```mermaid
 flowchart TB
@@ -210,9 +216,13 @@ Same pattern as tenant provisioning for owners:
 
 IAM: `GET/PUT /api/v1/settings/social-login` (allow-list keys, same pattern as Adaptive).
 
-Portal: Security → Authentication factors card (mirror Adaptive Auth page).
+Portal: Authentication → Social Connections (Auth0-style). Tenant admins toggle the connection and JIT. They do **not** paste Google Client ID / Secret in MVP.
 
-**Platform secrets** (not tenant DB): `app.social.google.client-id` / `client-secret`. Phase 5 may add per-tenant BYO client rows.
+**Google MVP credentials (now):** one Authenza-owned Google Cloud OAuth client, injected as `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` (`app.social.google.*`). Same pattern as Auth0 “developer keys”. Redirect URIs are `/{tenantId}/login/oauth2/code/google` on the Authenza host, so one Google app serves every tenant.
+
+**Do not** store the Google client secret in `tenant_settings` or `federated_identities`. Flags belong in `tenant_settings`. User links belong in master `federated_identities`. Secrets belong in env / a secret manager.
+
+**Later (enterprise BYO):** see [§12.6.1](#1261-phase-d--byo-google-cloud-project).
 
 ---
 
@@ -652,7 +662,7 @@ If a future IdP is **SAML** (not OAuth2), that is a **new protocol enum value + 
 
 ### 12.6 Client registrations
 
-Phase A/B: **platform** Google/GitHub apps in env, not tenant DB.
+Phase A/B: **platform** Google/GitHub apps in env / secret manager, not tenant DB. Same as Auth0 developer keys.
 
 ```yaml
 app:
@@ -669,7 +679,85 @@ app:
 
 Built from `SocialProviderRegistry.registrations(properties)` — **every plugin contributes one `ClientRegistration`**. Redirect URI template: `{baseUrl}/{tenantId}/login/oauth2/code/{registrationId}`.
 
-Phase D BYO: `TenantAwareClientRegistrationRepository` overlays per-tenant secrets — **not** in the Google PR.
+#### 12.6.1 Phase D — BYO Google Cloud project
+
+**When:** a paying tenant must use *their* Google Cloud OAuth client (branding, Workspace admin review, or they refuse Authenza’s Google app). Not in Google MVP.
+
+Model Auth0 **custom social connection**, not Cognito / Clerk:
+
+| Layer | Store | Why |
+|-------|--------|-----|
+| Flags (`social_login_enabled`, JIT, domains, `hd`) | Tenant `tenant_settings` | Already the policy bag |
+| Platform Google app | `GOOGLE_CLIENT_*` in env or AWS/GCP Secrets Manager `authenza/{env}/social/google` | Default for every tenant |
+| BYO Google app | Tenant table `social_connections` | First-class connection, not a settings key |
+| User Google `sub` | Master `federated_identities` | Human identity; never holds app secrets |
+
+`social_connections` (tenant schema):
+
+| Column | Notes |
+|--------|--------|
+| `id` | Opaque connection id (Auth0-style display name e.g. `google-oauth2`) |
+| `provider` | `GOOGLE` / later `GITHUB` |
+| `client_id` | Public; OK to return on GET. Blank = use platform keys |
+| `secret_ciphertext` | AES-256-GCM (same pattern as TOTP `app.mfa.encryption-key`). Later: envelope encrypt, KEK in KMS |
+| `key_id`, `secret_version` | Rotation |
+| `scopes` | JSON/CSV of OAuth scopes. Default login-only: Google `openid email profile` |
+| `purpose` | `AUTHENTICATION` (Phase D). Later: `CONNECTED_ACCOUNTS`, `BOTH` — see §12.6.2 |
+| `allowed_audiences` | Optional CSV of Google client IDs accepted as `aud` (Auth0 “Allowed Audiences”). Empty = platform client only |
+| `offline_access` | `false` by default. When `true`, request Google refresh token (only meaningful with Connected Accounts) |
+| `sync_profile_on_login` | When `true`, refresh name/picture on each login into shadow `application_user` / global profile fields |
+| `enabled`, `created_at`, `rotated_at` | |
+
+API contract (Auth0-like):
+
+- `GET` returns `client_id` + `secret_set: true/false` + non-secret fields. **Never** plaintext secret. Do not round-trip `********`.
+- `PUT` of secret is write-only. Blank / omitted = keep current (or keep using platform keys if never set).
+- Do **not** put the secret in `TenantSettingsCache` or Redis. Decrypt only in `auth-server-core` when building `ClientRegistration`.
+
+Runtime: `TenantAwareClientRegistrationRepository.findByRegistrationId`:
+
+1. If this tenant has an enabled `social_connections` row for that provider → use BYO client id + decrypted secret + connection scopes.
+2. Else → platform `app.social.*`.
+3. Tenant flags still gate the login button and start URL.
+
+Portal: Settings on the Google connection grows Client ID / Secret fields **only when BYO ships**. Until then the form shows “uses Authenza platform keys”.
+
+Out of scope for BYO v1 of this section: Vault/HSM, per-app connection assignment, GitHub/Microsoft BYO (same table, later providers).
+
+#### 12.6.2 Auth0 Social Connection form parity
+
+Auth0’s Google connection UI is the product target for the portal **Settings** tab. Map each Auth0 control to Authenza storage and phase. **Phase A implements none of the credential/scope rows below as tenant API fields** — only `tenant_settings` policy flags (§7). This section is the backlog so portal and IAM do not invent a second model.
+
+| Auth0 UI | Authenza store / behavior | Phase |
+|----------|---------------------------|--------|
+| **Name** (`google-oauth2`) | `social_connections.id` (stable registration / `connection` param). Phase A hard-codes registration id `google` | D |
+| **Client ID** | `social_connections.client_id`, or blank → platform `GOOGLE_CLIENT_ID` | D (UI stub in A: read-only “platform keys”) |
+| **Client Secret** | `social_connections.secret_ciphertext` write-only; blank → platform / keep | D |
+| **Allowed Audiences** | `social_connections.allowed_audiences` — validate Google ID token / access-token `aud` when set | D+ (after BYO) |
+| **Purpose → Authentication** | Default. Login broker only; apps never receive Google tokens | A (implicit) |
+| **Purpose → Connected Accounts / Token Vault** | Store Google refresh + access tokens for calling Gmail/Calendar/etc. on behalf of the user. **Separate product** from login — new table e.g. `connected_account_tokens` (user-scoped, encrypted), not `federated_identities` | E (roadmap; not Phase 3.5 Social Login) |
+| **Purpose → Authentication + Connected Accounts** | Both pipelines share one Google consent; login still swaps to `TenantUserDetails`; vault stores refresh separately | E |
+| **Permissions / scopes** (Basic/Extended Profile) | Login minimum: `openid email profile` (already in `app.social.google.scopes`) | A fixed; D editable on BYO row |
+| **Offline Access** | `social_connections.offline_access` → add `access_type=offline` / `prompt=consent` on Google authorize. Only when Purpose includes Connected Accounts | E |
+| **Calendar / Gmail / Sheets / Slides / Contacts…** | Extra Google API scopes. **Never** required for Sign-In. Persist on connection only when Purpose ≠ Authentication-only; gate behind Connected Accounts | E |
+| **Sync user profile attributes at each login** | `social_connections.sync_profile_on_login`. Phase A: email/`sub` for link only; optional name copy on create | D (toggle); A no toggle |
+| **Promote connection to domain level** | Share one connection across all apps / third-party clients in the tenant (Auth0 “domain level”). Needs Applications ↔ Connection binding UI | F (admin-console / app catalog) |
+| **Delete / remove connection** | Soft-disable: `enabled=false` + clear BYO secret optional. Hard delete only if no `federated_identities` dependency policy requires keep | D |
+| **Enable connection** (Auth0 toggle) | `social_login_enabled` + `social_<provider>_enabled` in `tenant_settings` | A |
+| **Create users / JIT** | `social_jit_provisioning` | A |
+| **Hosted Domain** | `social_google_hosted_domain` (+ enforce claim after callback — Phase A follow-up) | A settings; enforce = follow-up |
+| **Email domain allow-list** | `social_allowed_email_domains` | A |
+
+**Request-body split (do not merge):**
+
+1. **Policy** (Phase A, IAM `PUT /api/v1/settings/social-login`):  
+   `social_login_enabled`, `social_google_enabled`, `social_github_enabled`, `social_jit_provisioning`, `social_allowed_email_domains`, `social_google_hosted_domain`.
+2. **Connection credentials & Auth0 General form** (Phase D, future `PUT /api/v1/social/connections/{id}`):  
+   `name`/`id`, `client_id`, `client_secret` (write-only), `allowed_audiences`, `scopes` (login subset), `sync_profile_on_login`, `enabled`.
+3. **Connected Accounts / Token Vault** (Phase E, separate API):  
+   `purpose`, `offline_access`, Google API scopes (Gmail/Calendar/…), token vault CRUD. **Must not** put Google refresh tokens in `federated_identities` or `tenant_settings`.
+
+**Invariant:** Even when Purpose expands later, tenant apps still receive **Authenza** codes/JWTs for login. Google API tokens stay in the vault for the user’s connected-account features only.
 
 ### 12.7 Principal conversion (critical)
 
@@ -737,7 +825,7 @@ GitHub / Microsoft / Slack PRs = plugin class + env + setting. Zero changes to `
 | Token stuffing of Google JWT | Validate `aud` = our client id, `iss`, `exp`, `nonce` |
 | JIT storm / abuse | Rate-limit start URL per IP + tenant; invite-only for enterprise |
 | Email domain bypass | Allow-list compared on **normalized** domain; `hd` as extra Google hint, not the only check |
-| Secret in tenant DB | Platform secrets in env / secret manager for MVP |
+| Secret in tenant DB | Google MVP: platform secret in env / secret manager only. BYO later: `social_connections.secret_ciphertext` (AES-GCM), never `tenant_settings` |
 | PII in logs | Log `sub` hashed, never id_token |
 | Redirect open | `tx` already signed; do not take `redirect_uri` from Google |
 
@@ -747,16 +835,25 @@ DPDP / privacy: IdP tokens not stored; email lives in tenant + master as today; 
 
 ## 15. Phased delivery
 
-### Phase A — Google MVP (implement next)
+### Phase A — Google MVP (**shipped**)
 
-1. Settings keys + IAM GET/PUT + portal toggle (off by default).
-2. Platform Google client + tenant-in-path (or state-only) callback.
-3. Signed state + PKCE + nonce.
-4. `federated_identities` table.
-5. Link / JIT / invite-only algorithm.
-6. Success handler → existing MFA + **wire `LoginRiskGate` with `SOCIAL`**.
-7. Login page button when enabled.
-8. Tests: returning user, JIT, invite-only deny, tenant mismatch, unverified email.
+As-built walkthrough: [FEATURES.md](../../docs/prd/phase-3-5-social-login-admin/social-login/FEATURES.md).  
+Flows and sequences for every Phase A scenario: [PHASE-A-DIAGRAMS.md](../../docs/prd/phase-3-5-social-login-admin/social-login/PHASE-A-DIAGRAMS.md).
+
+| # | Item | Status |
+|---|------|--------|
+| 1 | Settings keys + IAM GET/PUT (6 flag keys) + portal Social Connections | **Done** — credentials not stored in `tenant_settings` |
+| 2 | Platform Google client (`GOOGLE_CLIENT_ID` / `SECRET`) + tenant-in-path callback | **Done** |
+| 3 | HMAC `state` + Redis nonce (GETDEL fallback) + Redis `OAuth2AuthorizationRequest` | **Done** |
+| 4 | Master `federated_identities` (Liquibase V0.0.7) | **Done** |
+| 5 | Link / JIT / invite-only / silent-link / promote / collision | **Done** in `FederatedIdentityService` |
+| 6 | Success handler → `LoginCompletionService` + `LoginRiskGate` `SOCIAL` | **Done** |
+| 7 | Login page **Continue with Google** when flags + env client set | **Done** |
+| 8 | Unit tests (linker subset, state, policy, plugin, Redis repo) | **Partial** — collision / domain deny / JIT create / WireMock callback still open |
+
+**Phase A follow-ups (not blockers for “Google works”):** portal domain/`hd` editors; enforce `hd` after callback; remaining linker tests + mock-Google callback; start-path rate-limit; `login_method`; require secret via env only (no yaml default); distinguish Google cancel vs fail; JIT duplicate-key retry; metrics.
+
+**Not Phase A:** GitHub, Microsoft, BYO Google Cloud project, tenant-local `user_federated_identities`.
 
 ### Phase B — GitHub
 
@@ -769,9 +866,19 @@ Same linker. Extra: verified primary email from API. No `hd`.
 - Audit row `login_method=GOOGLE` (can wait for Phase 5 audit framework)
 - Account-link confirmation when local password user first uses Google (optional step-up)
 
-### Phase D — Famous-provider catalog (roadmap Phase 5)
+### Phase D — Famous-provider catalog + BYO Google project (roadmap Phase 5)
 
 Same `FederatedIdentityService`, signed `state`, Adaptive/MFA, `tx` replay. Each new brand is a **registration + claim adapter**, not a new login pipeline.
+
+**BYO Google Cloud project** (Auth0 custom connection): `social_connections` in the tenant schema + `TenantAwareClientRegistrationRepository` overlay. Encrypt the client secret (AES-256-GCM, then KMS). GET never returns the secret. Platform `GOOGLE_CLIENT_*` remains the default when no BYO row exists. Full contract: [§12.6.1](#1261-phase-d--byo-google-cloud-project). Auth0 form parity (Name, Client ID/Secret, Allowed Audiences, sync profile, delete): [§12.6.2](#1262-auth0-social-connection-form-parity).
+
+### Phase E — Connected Accounts / Token Vault (Auth0 “Purpose”)
+
+Optional product slice **after** login broker is stable. Lets a user grant Gmail/Calendar/Sheets (etc.) scopes and stores Google refresh tokens for API calls. See Purpose / Offline Access / API scopes in §12.6.2. Not required for “Continue with Google” login.
+
+### Phase F — Domain-level connection + app assignment
+
+Auth0 “Promote Connection to Domain Level” and per-application enablement of a connection. Depends on Applications admin UI.
 
 | Provider | Protocol | Why it exists | Add when |
 |----------|----------|---------------|----------|
@@ -795,24 +902,34 @@ Same `FederatedIdentityService`, signed `state`, Adaptive/MFA, `tx` replay. Each
 
 ## 16. Testing strategy
 
-| Layer | Cases |
-|-------|--------|
-| Unit | State HMAC round-trip; linking matrix (sub hit, email link, collision, JIT, invite-only, domain deny) |
-| Integration | Mock Google token endpoint; callback creates membership; second login does not duplicate `application_user` |
-| Multi-tenant | State for `acme` posted to `bank` callback → error, no session |
-| Adaptive | Social new device → STEP_UP if enrolled; unenrolled → no `/mfa-setup` |
-| OIDC | Portal authorize → Google → code returned to portal `redirect_uri` |
-| Negative | `email_verified=false`; expired state; replayed nonce |
+**Present (Phase A):** `FederatedIdentityServiceTest` (unverified, flags off, invite-only, known sub, silent-link, BCrypt limit), `SocialStateCodecTest` (HMAC, tenant mismatch, GETDEL fallback), `RedisSocialAuthorizationRequestRepositoryTest`, `GoogleOidcPluginTest`, `SocialAuthPolicyTest`, `SocialProviderRegistryTest`, `LoginRiskGateRegressionTest`.
+
+| Layer | Cases | Phase A |
+|-------|--------|---------|
+| Unit | State HMAC round-trip; linking matrix (sub hit, email link, collision, JIT, invite-only, domain deny) | Partial — collision / domain deny / JIT create still open |
+| Integration | Mock Google token endpoint; callback creates membership; second login does not duplicate `application_user` | Open (no WireMock callback yet) |
+| Multi-tenant | State for `acme` posted to `bank` callback → error, no session | Codec unit covers tenant mismatch; HTTP integration open |
+| Adaptive | Social new device → STEP_UP if enrolled; unenrolled → no `/mfa-setup` | Gate regression exists; dedicated social Adaptive IT open |
+| OIDC | Portal authorize → Google → code returned to portal `redirect_uri` | Manual / local |
+| Negative | `email_verified=false`; expired state; replayed nonce | Plugin + codec unit |
 
 ---
 
 ## 17. Open decisions
 
-1. **Callback shape:** tenant in path vs single `/login/oauth2/code/google` (depends on Google Cloud redirect URI limits in prod).
-2. **JIT default:** `true` for GTM demo tenants, `false` for anything labeled enterprise — pick at provisioning time.
-3. **JIT role:** `COLLABORATOR` on membership vs a new `MEMBER` platform role (today membership only has OWNER/COLLABORATOR). Prefer **COLLABORATOR** for MVP; add `MEMBER` when RBAC UI exists.
-4. **Linking local password users:** silent link (MVP) vs “confirm with password once.”
-5. **Nullable `password_hash`:** sentinel now vs migration in the same PR as Google.
+**Decided in Phase A:**
+
+1. **Callback shape:** tenant in path — `/{tenantId}/login/oauth2/code/google`.
+2. **JIT default:** `false` (invite-only). Enable per tenant in portal / settings.
+3. **JIT role:** `COLLABORATOR` on `tenant_memberships` + tenant `ROLE_USER`. `MEMBER` waits on RBAC UI.
+4. **Linking local password users:** silent-link (no extra confirm step).
+5. **Password for social-only:** unusable BCrypt of 16 random bytes (hex); shadow user sentinel `[GLOBAL_ACCOUNT]`. Not a nullable-column migration.
+
+**Still open:**
+
+1. Prod Google Cloud redirect URI limits if tenant count is large (wildcard vs enumerate).
+2. Confirm-with-password before silent-link (optional hardening).
+3. Tenant-local `user_federated_identities` for segregated tenant-app users (see FEATURES.md §10).
 
 ---
 
@@ -828,10 +945,7 @@ Same `FederatedIdentityService`, signed `state`, Adaptive/MFA, `tx` replay. Each
 
 ## 19. Suggested implementation order (first PR)
 
-1. Liquibase `federated_identities` + settings seeds (`social_login_enabled=false`).
-2. `SocialAuthPolicy` + IAM settings API.
-3. State codec + authorization request resolver + callback.
-4. `FederatedIdentityService` + tests for the decision tree.
-5. Success handler hooked to `LoginRiskGate` / MFA / `tx`.
-6. Login HTML button + portal settings card.
-7. Wire GitHub behind the same service in a follow-up PR.
+**Phase A items 1–6 are done.** Remaining:
+
+1. Phase A follow-ups listed in §15 (hd enforce, tests, rate-limit, `login_method`, env-only secret, cancel vs fail).
+2. Wire GitHub behind the same service (Phase B).

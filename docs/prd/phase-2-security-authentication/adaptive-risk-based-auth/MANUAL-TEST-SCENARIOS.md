@@ -7,7 +7,7 @@
 | Insertion point | After password OK, before policy MFA (`LoginRiskGate`) |
 | Observe | `auth-server-core` log line `[Risk] tenant=… score=… decision=… signals=[…]` |
 
-Passkey / social login are **out of scope** (hooks exist, not wired).
+These scenarios are written for **password** login. Google social now shares `LoginRiskGate` with `AuthMethod.SOCIAL` — see [Social PHASE-A-DIAGRAMS S17](../../phase-3-5-social-login-admin/social-login/PHASE-A-DIAGRAMS.md#s17-adaptive-step_up--mfa-enrolled). Passkey Adaptive remains unwired.
 
 ---
 
